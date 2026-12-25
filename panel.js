@@ -5,6 +5,7 @@ const form = document.querySelector("#form");
 const nameInput = document.querySelector("#name");
 const open = new Set(); // slots com as imagens de vida abertas
 let current = null;
+let lastId = null; // continua valendo se o token for desmarcado
 
 const newId = () => `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
@@ -15,8 +16,8 @@ function el(tag, props = {}, ...children) {
 }
 
 // Altera os slots e já aplica a imagem no token
-async function edit(change) {
-  await OBR.scene.items.updateItems([current.id], (drafts) => {
+async function edit(id, change) {
+  await OBR.scene.items.updateItems([id], (drafts) => {
     for (const item of drafts) {
       // Na primeira vez, cria o "Padrão" com a imagem atual
       const data = structuredClone(
@@ -52,22 +53,22 @@ async function pickImage() {
 
 const findSet = (data, id) => data.sets.find((s) => s.id === id);
 
-function imageButton(set, key) {
+function imageButton(id, set, key) {
   const saved = set.images[key];
   const button = el("button", { className: "thumb", title: "Escolher imagem" },
     saved ? el("img", { src: saved.image.url }) : "+");
   button.onclick = async () => {
     const picked = await pickImage();
-    if (picked) await edit((d) => (findSet(d, set.id).images[key] = picked));
+    if (picked) await edit(id, (d) => (findSet(d, set.id).images[key] = picked));
   };
   return button;
 }
 
-function hpRow(set, slot) {
-  const row = el("div", { className: "row" }, imageButton(set, slot.id), el("span", {}, slot.label));
+function hpRow(id, set, slot) {
+  const row = el("div", { className: "row" }, imageButton(id, set, slot.id), el("span", {}, slot.label));
   if (slot.id !== "dead") {
     const input = el("input", { type: "number", min: 1, max: 99, value: getLimit(set, slot) });
-    input.onchange = () => edit((d) => {
+    input.onchange = () => edit(id, (d) => {
       const s = findSet(d, set.id);
       s.limits = { ...s.limits, [slot.id]: Number(input.value) };
     });
@@ -75,16 +76,17 @@ function hpRow(set, slot) {
   }
   if (set.images[slot.id]) {
     const clear = el("button", { textContent: "✕" });
-    clear.onclick = () => edit((d) => delete findSet(d, set.id).images[slot.id]);
+    clear.onclick = () => edit(id, (d) => delete findSet(d, set.id).images[slot.id]);
     row.append(clear);
   }
   return row;
 }
 
 function card(data, set) {
+  const id = current.id; // fixa o token deste cartão
   const active = data.active === set.id;
   const use = el("button", { textContent: active ? "Em uso" : "Usar", disabled: active });
-  use.onclick = () => edit((d) => (d.active = set.id));
+  use.onclick = () => edit(id, (d) => (d.active = set.id));
 
   const hp = el("button", { textContent: "Vida" });
   hp.onclick = () => {
@@ -93,15 +95,15 @@ function card(data, set) {
   };
 
   const remove = el("button", { textContent: "✕", title: "Apagar slot", disabled: data.sets.length === 1 });
-  remove.onclick = () => edit((d) => {
+  remove.onclick = () => edit(id, (d) => {
     d.sets = d.sets.filter((s) => s.id !== set.id);
     if (d.active === set.id) d.active = d.sets[0].id;
   });
 
   const box = el("div", { className: active ? "set active" : "set" },
-    el("div", { className: "row" }, imageButton(set, "normal"), el("span", {}, set.name), use, hp, remove));
+    el("div", { className: "row" }, imageButton(id, set, "normal"), el("span", {}, set.name), use, hp, remove));
   if (open.has(set.id)) {
-    box.append(...SLOTS.filter((s) => s.id !== "normal").map((s) => hpRow(set, s)));
+    box.append(...SLOTS.filter((s) => s.id !== "normal").map((s) => hpRow(id, set, s)));
   }
   return box;
 }
@@ -110,7 +112,8 @@ async function render() {
   let item = null;
   if (await OBR.scene.isReady()) {
     const ids = await OBR.player.getSelection();
-    if (ids?.length === 1) [item] = await OBR.scene.items.getItems(ids);
+    if (ids?.length === 1) lastId = ids[0];
+    if (lastId) [item] = await OBR.scene.items.getItems([lastId]);
   }
   current = item?.type === "IMAGE" ? item : null;
   form.hidden = !current;
@@ -127,9 +130,10 @@ form.onsubmit = async (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();
   if (!name || !current) return;
+  const id = current.id; // guarda antes de abrir a tela de imagens
   const picked = await pickImage();
   if (!picked) return;
-  await edit((d) => d.sets.push({ id: newId(), name, images: { normal: picked } }));
+  await edit(id, (d) => d.sets.push({ id: newId(), name, images: { normal: picked } }));
   nameInput.value = "";
 };
 
