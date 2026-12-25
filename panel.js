@@ -1,4 +1,4 @@
-import OBR, { MY_KEY, SLOTS, applyState, clone, defaultData, getData, getLimit } from "./shared.js";
+import OBR, { SLOTS, applyState, clone, defaultData, getData, getLimit, saveData } from "./shared.js?v=2";
 
 const list = document.querySelector("#list");
 const form = document.querySelector("#form");
@@ -22,7 +22,7 @@ async function edit(id, change, force = false) {
       // Na primeira vez, cria o "Padrão" com a imagem atual
       const data = clone(getData(item) ?? defaultData(item));
       change(data);
-      item.metadata[MY_KEY] = data;
+      saveData(item, data);
       applyState(item, force);
     }
   };

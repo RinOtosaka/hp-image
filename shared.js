@@ -3,7 +3,9 @@ export default OBR;
 
 const HP_KEY = "com.owl-trackers/trackers";
 const HP_NAMES = ["hp", "vida", "pv"];
-export const MY_KEY = "com.exemplo.hp-image/metadata";
+// Chave nova: cópias antigas da extensão não enxergam os tokens e param de trocar a imagem
+const MY_KEY = "com.exemplo.hp-image/v2";
+const OLD_KEY = "com.exemplo.hp-image/metadata";
 
 // limit = porcentagem de vida a partir da qual o slot vale (dessa % para baixo)
 export const SLOTS = [
@@ -27,7 +29,7 @@ function getPercent(item) {
 
 // Lê os slots do token (e converte a configuração da versão anterior)
 export function getData(item) {
-  const data = item.metadata[MY_KEY];
+  const data = item.metadata[MY_KEY] ?? item.metadata[OLD_KEY];
   if (!data) return null;
   if (data.sets) return data;
   const { limits, ...images } = data;
@@ -63,14 +65,26 @@ function getState(item) {
 
 export function needsApply(item) {
   const state = getState(item);
-  return Boolean(state) && item.metadata[APPLIED_KEY] !== state.key;
+  return Boolean(state) && (OLD_KEY in item.metadata || item.metadata[APPLIED_KEY] !== state.key);
+}
+
+export function saveData(item, data) {
+  item.metadata[MY_KEY] = data;
+  delete item.metadata[OLD_KEY];
 }
 
 // Troca a imagem só quando o estado muda. Depois disso, uma troca manual é mantida.
 // force reaplica mesmo sem mudança de estado.
 export function applyState(item, force = false) {
   const state = getState(item);
-  if (!state || (!force && item.metadata[APPLIED_KEY] === state.key)) return;
+  if (!state) return;
+  // Token vindo da versão antiga: converte sem mexer na imagem atual
+  const migrating = OLD_KEY in item.metadata;
+  if (migrating) saveData(item, clone(getData(item)));
+  if (!force && (migrating || item.metadata[APPLIED_KEY] === state.key)) {
+    item.metadata[APPLIED_KEY] = state.key;
+    return;
+  }
   item.metadata[APPLIED_KEY] = state.key;
   item.image = clone(state.target.image);
   item.grid = clone(state.target.grid);
