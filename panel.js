@@ -15,12 +15,16 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// Cópia simples. Dentro do updateItems os objetos são "drafts" (Proxy)
+// e o structuredClone não consegue copiá-los (DataCloneError)
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
 // Altera os slots e já aplica a imagem no token
 async function edit(id, change) {
-  await OBR.scene.items.updateItems([id], (drafts) => {
+  const apply = (drafts) => {
     for (const item of drafts) {
       // Na primeira vez, cria o "Padrão" com a imagem atual
-      const data = structuredClone(
+      const data = clone(
         getData(item) ?? {
           active: "padrao",
           sets: [{
@@ -39,11 +43,17 @@ async function edit(id, change) {
       item.metadata[MY_KEY] = data;
       const target = getTarget(item);
       if (target) {
-        item.image = structuredClone(target.image);
-        item.grid = structuredClone(target.grid);
+        item.image = clone(target.image);
+        item.grid = clone(target.grid);
       }
     }
-  });
+  };
+  try {
+    await OBR.scene.items.updateItems([id], apply);
+  } catch (error) {
+    console.error(error);
+    await OBR.notification.show(`Erro ao salvar: ${error.message ?? error.error?.message}`, "ERROR");
+  }
 }
 
 async function pickImage() {
