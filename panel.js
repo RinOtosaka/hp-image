@@ -1,0 +1,146 @@
+import OBR, { MY_KEY, SLOTS, getData, getLimit, getTarget } from "./shared.js";
+
+const list = document.querySelector("#list");
+const form = document.querySelector("#form");
+const nameInput = document.querySelector("#name");
+const open = new Set(); // slots com as imagens de vida abertas
+let current = null;
+
+const newId = () => `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// Altera os slots e já aplica a imagem no token
+async function edit(change) {
+  await OBR.scene.items.updateItems([current.id], (drafts) => {
+    for (const item of drafts) {
+      // Na primeira vez, cria o "Padrão" com a imagem atual
+      const data = structuredClone(
+        getData(item) ?? {
+          active: "padrao",
+          sets: [{
+            id: "padrao",
+            name: "Padrão",
+            images: {
+              normal: {
+                image: { ...item.image },
+                grid: { ...item.grid, offset: { ...item.grid.offset } },
+              },
+            },
+          }],
+        }
+      );
+      change(data);
+      item.metadata[MY_KEY] = data;
+      const target = getTarget(item);
+      if (target) {
+        item.image = structuredClone(target.image);
+        item.grid = structuredClone(target.grid);
+      }
+    }
+  });
+}
+
+async function pickImage() {
+  const [chosen] = await OBR.assets.downloadImages(false);
+  return chosen ? { image: chosen.image, grid: chosen.grid } : null;
+}
+
+const findSet = (data, id) => data.sets.find((s) => s.id === id);
+
+function imageButton(set, key) {
+  const saved = set.images[key];
+  const button = el("button", { className: "thumb", title: "Escolher imagem" },
+    saved ? el("img", { src: saved.image.url }) : "+");
+  button.onclick = async () => {
+    const picked = await pickImage();
+    if (picked) await edit((d) => (findSet(d, set.id).images[key] = picked));
+  };
+  return button;
+}
+
+function hpRow(set, slot) {
+  const row = el("div", { className: "row" }, imageButton(set, slot.id), el("span", {}, slot.label));
+  if (slot.id !== "dead") {
+    const input = el("input", { type: "number", min: 1, max: 99, value: getLimit(set, slot) });
+    input.onchange = () => edit((d) => {
+      const s = findSet(d, set.id);
+      s.limits = { ...s.limits, [slot.id]: Number(input.value) };
+    });
+    row.append(el("label", {}, "até ", input, "%"));
+  }
+  if (set.images[slot.id]) {
+    const clear = el("button", { textContent: "✕" });
+    clear.onclick = () => edit((d) => delete findSet(d, set.id).images[slot.id]);
+    row.append(clear);
+  }
+  return row;
+}
+
+function card(data, set) {
+  const active = data.active === set.id;
+  const use = el("button", { textContent: active ? "Em uso" : "Usar", disabled: active });
+  use.onclick = () => edit((d) => (d.active = set.id));
+
+  const hp = el("button", { textContent: "Vida" });
+  hp.onclick = () => {
+    open.has(set.id) ? open.delete(set.id) : open.add(set.id);
+    render();
+  };
+
+  const remove = el("button", { textContent: "✕", title: "Apagar slot", disabled: data.sets.length === 1 });
+  remove.onclick = () => edit((d) => {
+    d.sets = d.sets.filter((s) => s.id !== set.id);
+    if (d.active === set.id) d.active = d.sets[0].id;
+  });
+
+  const box = el("div", { className: active ? "set active" : "set" },
+    el("div", { className: "row" }, imageButton(set, "normal"), el("span", {}, set.name), use, hp, remove));
+  if (open.has(set.id)) {
+    box.append(...SLOTS.filter((s) => s.id !== "normal").map((s) => hpRow(set, s)));
+  }
+  return box;
+}
+
+async function render() {
+  let item = null;
+  if (await OBR.scene.isReady()) {
+    const ids = await OBR.player.getSelection();
+    if (ids?.length === 1) [item] = await OBR.scene.items.getItems(ids);
+  }
+  current = item?.type === "IMAGE" ? item : null;
+  form.hidden = !current;
+  if (!current) {
+    list.replaceChildren("Selecione um token no mapa.");
+    return;
+  }
+  const data = getData(current);
+  list.replaceChildren(...(data ? data.sets.map((s) => card(data, s)) : []));
+}
+
+// Criar slot: pede o nome e depois a imagem
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const name = nameInput.value.trim();
+  if (!name || !current) return;
+  const picked = await pickImage();
+  if (!picked) return;
+  await edit((d) => d.sets.push({ id: newId(), name, images: { normal: picked } }));
+  nameInput.value = "";
+};
+
+OBR.onReady(async () => {
+  if ((await OBR.player.getRole()) !== "GM") {
+    form.hidden = true;
+    list.textContent = "Apenas o mestre pode configurar.";
+    return;
+  }
+  OBR.player.onChange(render);
+  OBR.scene.items.onChange(render);
+  OBR.scene.onReadyChange(render);
+  render();
+});
