@@ -1,4 +1,4 @@
-import OBR, { MY_KEY, SLOTS, getData, getLimit, getTarget } from "./shared.js";
+import OBR, { MY_KEY, SLOTS, applyState, clone, defaultData, getData, getLimit } from "./shared.js";
 
 const list = document.querySelector("#list");
 const form = document.querySelector("#form");
@@ -15,37 +15,15 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-// Cópia simples. Dentro do updateItems os objetos são "drafts" (Proxy)
-// e o structuredClone não consegue copiá-los (DataCloneError)
-const clone = (value) => JSON.parse(JSON.stringify(value));
-
-// Altera os slots e já aplica a imagem no token
-async function edit(id, change) {
+// Altera os slots e aplica a imagem no token se o estado mudou (ou se force)
+async function edit(id, change, force = false) {
   const apply = (drafts) => {
     for (const item of drafts) {
       // Na primeira vez, cria o "Padrão" com a imagem atual
-      const data = clone(
-        getData(item) ?? {
-          active: "padrao",
-          sets: [{
-            id: "padrao",
-            name: "Padrão",
-            images: {
-              normal: {
-                image: { ...item.image },
-                grid: { ...item.grid, offset: { ...item.grid.offset } },
-              },
-            },
-          }],
-        }
-      );
+      const data = clone(getData(item) ?? defaultData(item));
       change(data);
       item.metadata[MY_KEY] = data;
-      const target = getTarget(item);
-      if (target) {
-        item.image = clone(target.image);
-        item.grid = clone(target.grid);
-      }
+      applyState(item, force);
     }
   };
   try {
@@ -85,7 +63,7 @@ function hpRow(id, set, slot) {
     row.append(el("label", {}, "até ", input, "%"));
   }
   if (set.images[slot.id]) {
-    const clear = el("button", { textContent: "✕" });
+    const clear = el("button", { className: "x", textContent: "✕", title: "Remover imagem" });
     clear.onclick = () => edit(id, (d) => delete findSet(d, set.id).images[slot.id]);
     row.append(clear);
   }
@@ -95,16 +73,19 @@ function hpRow(id, set, slot) {
 function card(data, set) {
   const id = current.id; // fixa o token deste cartão
   const active = data.active === set.id;
-  const use = el("button", { textContent: active ? "Em uso" : "Usar", disabled: active });
-  use.onclick = () => edit(id, (d) => (d.active = set.id));
+  const use = el("button", {
+    textContent: active ? "Reaplicar" : "Usar",
+    title: active ? "Voltar para a imagem do estado atual" : "",
+  });
+  use.onclick = () => edit(id, (d) => (d.active = set.id), true);
 
-  const hp = el("button", { textContent: "Vida" });
+  const hp = el("button", { textContent: open.has(set.id) ? "Vida ▴" : "Vida ▾" });
   hp.onclick = () => {
     open.has(set.id) ? open.delete(set.id) : open.add(set.id);
     render();
   };
 
-  const remove = el("button", { textContent: "✕", title: "Apagar slot", disabled: data.sets.length === 1 });
+  const remove = el("button", { className: "x", textContent: "✕", title: "Apagar slot", disabled: data.sets.length === 1 });
   remove.onclick = () => edit(id, (d) => {
     d.sets = d.sets.filter((s) => s.id !== set.id);
     if (d.active === set.id) d.active = d.sets[0].id;
@@ -127,12 +108,13 @@ async function render() {
   }
   current = item?.type === "IMAGE" ? item : null;
   form.hidden = !current;
+  document.querySelector("#title").textContent = current?.text?.plainText || current?.name || "Imagem por Vida";
   if (!current) {
     list.replaceChildren("Selecione um token no mapa.");
     return;
   }
-  const data = getData(current);
-  list.replaceChildren(...(data ? data.sets.map((s) => card(data, s)) : []));
+  const data = getData(current) ?? defaultData(current);
+  list.replaceChildren(...data.sets.map((s) => card(data, s)));
 }
 
 // Criar slot: pede o nome e depois a imagem

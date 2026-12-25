@@ -34,8 +34,21 @@ export function getData(item) {
   return { active: "padrao", sets: [{ id: "padrao", name: "Padrão", images, limits }] };
 }
 
-// Imagem do slot em uso, de acordo com a vida (sem barra de vida, usa a normal)
-export function getTarget(item) {
+// Cópia simples. Dentro do updateItems os objetos são "drafts" (Proxy)
+// e o structuredClone não consegue copiá-los (DataCloneError)
+export const clone = (value) => JSON.parse(JSON.stringify(value));
+
+// Último estado já aplicado no token
+const APPLIED_KEY = "com.exemplo.hp-image/applied";
+
+// Slot "Padrão" de um token ainda não configurado, com a imagem atual dele
+export const defaultData = (item) => clone({
+  active: "padrao",
+  sets: [{ id: "padrao", name: "Padrão", images: { normal: { image: item.image, grid: item.grid } } }],
+});
+
+// Imagem que corresponde ao slot em uso e à vida (sem barra de vida, usa a normal)
+function getState(item) {
   const data = getData(item);
   const set = data?.sets.find((s) => s.id === data.active);
   if (!set) return null;
@@ -43,5 +56,22 @@ export function getTarget(item) {
   const match = SLOTS.filter((s) => s.id !== "normal" && set.images[s.id])
     .filter((s) => percent <= getLimit(set, s))
     .sort((a, b) => getLimit(set, a) - getLimit(set, b))[0];
-  return set.images[match?.id ?? "normal"];
+  const slot = match?.id ?? "normal";
+  const target = set.images[slot];
+  return target ? { target, key: `${set.id}|${slot}|${target.image.url}` } : null;
+}
+
+export function needsApply(item) {
+  const state = getState(item);
+  return Boolean(state) && item.metadata[APPLIED_KEY] !== state.key;
+}
+
+// Troca a imagem só quando o estado muda. Depois disso, uma troca manual é mantida.
+// force reaplica mesmo sem mudança de estado.
+export function applyState(item, force = false) {
+  const state = getState(item);
+  if (!state || (!force && item.metadata[APPLIED_KEY] === state.key)) return;
+  item.metadata[APPLIED_KEY] = state.key;
+  item.image = clone(state.target.image);
+  item.grid = clone(state.target.grid);
 }

@@ -1,22 +1,11 @@
-import OBR, { getTarget } from "./shared.js";
+import OBR, { applyState, needsApply } from "./shared.js";
 
 async function sync(items) {
-  const ids = items
-    .filter((i) => {
-      if (i.type !== "IMAGE") return false;
-      const target = getTarget(i);
-      return target && target.image.url !== i.image.url;
-    })
-    .map((i) => i.id);
+  const ids = items.filter((i) => i.type === "IMAGE" && needsApply(i)).map((i) => i.id);
   if (ids.length === 0) return;
 
   await OBR.scene.items.updateItems(ids, (drafts) => {
-    for (const item of drafts) {
-      const target = getTarget(item);
-      if (!target) continue;
-      item.image = target.image;
-      item.grid = target.grid;
-    }
+    for (const item of drafts) applyState(item);
   });
 }
 
