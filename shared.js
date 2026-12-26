@@ -41,6 +41,9 @@ export const clone = (value) => JSON.parse(JSON.stringify(value));
 // Último estado já aplicado no token
 const APPLIED_KEY = "com.exemplo.hp-image/applied";
 
+// Imagem que a própria extensão colocou (para não confundir com o Replace Image)
+const URL_KEY = "com.exemplo.hp-image/url";
+
 // Slot "Padrão" de um token ainda não configurado, com a imagem atual dele
 export const defaultData = (item) => clone({
   active: "padrao",
@@ -115,6 +118,7 @@ function applyFramed(item, target) {
     mime: "image/png", width: LADO, height: LADO,
   };
   item.grid = { dpi: frame.dpi, offset: { x: LADO / 2, y: LADO / 2 } };
+  item.metadata[URL_KEY] = item.image.url;
 }
 
 // ===== Replace Image =====
@@ -125,18 +129,23 @@ export const snapshot = (item) => ({
   token: TOKEN_KEY in item.metadata,
 });
 
-// Imagem trocada pelo usuário num token da extensão (não pela vida nem por "voltar à original")
+// Imagem trocada pelo usuário (não pela vida, por um slot nem por "voltar à original")
 export function wasReplaced(item, before) {
   if (!before || item.image.url === before.url || TOKEN_URL.test(item.image.url)) return false;
-  if (before.token && !(TOKEN_KEY in item.metadata)) return false;
-  const data = getData(item);
-  if (!data) return before.token;
-  return !data.sets.some((set) => Object.values(set.images).some((i) => i.image.url === item.image.url));
+  if (item.image.url === item.metadata[URL_KEY]) return false;
+  if (before.token) return TOKEN_KEY in item.metadata;
+  // Sem moldura: tokens configurados e peças de personagem/montaria (mapas e cenário não)
+  return Boolean(getData(item)) || item.layer === "CHARACTER" || item.layer === "MOUNT";
 }
 
-// Deixa a imagem nova redonda, com moldura, no tamanho que o token tinha
+// Mantém o tamanho que o token tinha; se tinha moldura, a imagem nova também ganha
 export function reframe(item, before) {
   if (TOKEN_URL.test(item.image.url)) return; // o Token Automático já fez
+  if (!before.token) {
+    item.grid = sizedGrid(item.image, before.cells);
+    item.metadata[URL_KEY] = item.image.url;
+    return;
+  }
   const { foco, ...old } = item.metadata[TOKEN_KEY] ?? { scale: clone(item.scale), layer: item.layer };
   item.metadata[TOKEN_KEY] = { ...old, image: clone(item.image), grid: clone(item.grid) };
   const frame = clone(item.metadata[FRAME_KEY] ?? defaultFrame());
@@ -151,12 +160,14 @@ export function reframe(item, before) {
   applyFramed(item, { image: item.image });
 }
 
+// Grid para a imagem ocupar "cells" quadrados de largura
+const sizedGrid = ({ width, height }, cells) =>
+  ({ dpi: width / cells, offset: { x: width / 2, y: height / 2 } });
+
 // Sem moldura: qualquer imagem do slot ocupa a mesma largura no mapa que a Normal
 function sameSize(target, normal) {
   if (target.image.url === normal.image.url) return clone(target.grid);
-  const cells = normal.image.width / normal.grid.dpi;
-  const { width, height } = target.image;
-  return { dpi: width / cells, offset: { x: width / 2, y: height / 2 } };
+  return sizedGrid(target.image, normal.image.width / normal.grid.dpi);
 }
 
 // Troca a imagem só quando o estado muda. Depois disso, uma troca manual é mantida.
@@ -175,4 +186,5 @@ export function applyState(item, force = false) {
   if (item.metadata[TOKEN_KEY]) return applyFramed(item, state.target);
   item.image = clone(state.target.image);
   item.grid = sameSize(state.target, state.normal ?? state.target);
+  item.metadata[URL_KEY] = item.image.url;
 }
