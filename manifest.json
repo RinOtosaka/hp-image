@@ -1,6 +1,6 @@
 {
   "name": "Imagem por Vida",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "manifest_version": 1,
   "background_url": "/hp-image/index.html",
   "action": {

@@ -1,4 +1,4 @@
-import OBR, { applyState, needsApply, reframe, snapshot, wasReplaced } from "./shared.js?v=7";
+import OBR, { applyState, needsApply, reframe, snapshot, wasReplaced } from "./shared.js?v=8";
 
 const seen = new Map(); // última imagem de cada token
 
