@@ -1,4 +1,4 @@
-import OBR, { applyState, needsApply } from "./shared.js?v=3";
+import OBR, { applyState, needsApply } from "./shared.js?v=4";
 
 async function sync(items) {
   const ids = items.filter((i) => i.type === "IMAGE" && needsApply(i)).map((i) => i.id);

@@ -71,6 +71,52 @@ export function saveData(item, data) {
   delete item.metadata[OLD_KEY];
 }
 
+// ===== Integração com o Token Automático =====
+const TOKEN_KEY = "token-auto/original"; // existe só nos tokens com moldura
+const FRAME_KEY = "com.exemplo.hp-image/moldura"; // moldura e tamanho usados no token
+const LADO = 256;
+const RETRATO = 224;
+const TOKEN_URL = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/fetch\/)(.+?)\/(r_max\/.+\/f_png\/)(.+)$/;
+
+// Usada só se o token não tiver mais a moldura na imagem atual
+function defaultFrame() {
+  const ring = new URL("../owlbear-token/moldura2.png", import.meta.url).href;
+  const ring64 = btoa(ring).replace(/\+/g, "-").replace(/\//g, "_");
+  return {
+    base: "https://res.cloudinary.com/momucov4/image/fetch/",
+    tail: `r_max/c_pad,w_${LADO},h_${LADO},b_transparent/l_fetch:${ring64}/fl_layer_apply/f_png/`,
+    gravity: "north",
+    dpi: LADO,
+  };
+}
+
+// Coloca a imagem do slot no mesmo recorte, moldura e tamanho do token
+function applyFramed(item, target) {
+  const now = TOKEN_URL.exec(item.image.url);
+  const frame = clone(item.metadata[FRAME_KEY] ?? defaultFrame());
+  if (now) {
+    frame.base = now[1];
+    frame.tail = now[3];
+    frame.gravity = /c_fill,g_([a-z]+)/.exec(now[2])?.[1] ?? frame.gravity;
+    frame.dpi = item.grid.dpi;
+  }
+  item.metadata[FRAME_KEY] = frame;
+
+  const saved = TOKEN_URL.exec(target.image.url);
+  const source = saved ? decodeURIComponent(saved[4]) : target.image.url;
+  const meta = item.metadata[TOKEN_KEY];
+  // O enquadramento manual vale só para a imagem em que foi feito
+  const f = source === meta.image.url ? meta.foco : null;
+  const crop = f
+    ? `c_crop,x_${f.x.toFixed(4)},y_${f.y.toFixed(4)},w_${f.w.toFixed(4)},h_${f.h.toFixed(4)}/c_scale,w_${RETRATO},h_${RETRATO}`
+    : `c_fill,g_${frame.gravity},w_${RETRATO},h_${RETRATO}`;
+  item.image = {
+    url: `${frame.base}${crop}/${frame.tail}${encodeURIComponent(source)}`,
+    mime: "image/png", width: LADO, height: LADO,
+  };
+  item.grid = { dpi: frame.dpi, offset: { x: LADO / 2, y: LADO / 2 } };
+}
+
 // Troca a imagem só quando o estado muda. Depois disso, uma troca manual é mantida.
 // force reaplica mesmo sem mudança de estado.
 export function applyState(item, force = false) {
@@ -84,6 +130,7 @@ export function applyState(item, force = false) {
     return;
   }
   item.metadata[APPLIED_KEY] = state.key;
+  if (item.metadata[TOKEN_KEY]) return applyFramed(item, state.target);
   item.image = clone(state.target.image);
   item.grid = clone(state.target.grid);
 }
