@@ -1,6 +1,20 @@
-import OBR, { applyState, needsApply } from "./shared.js?v=5";
+import OBR, { applyState, needsApply, reframe, snapshot, wasReplaced } from "./shared.js?v=6";
+
+const seen = new Map(); // última imagem de cada token
 
 async function sync(items) {
+  const images = items.filter((i) => i.type === "IMAGE");
+  // Replace Image: só quem trocou processa
+  const replaced = new Map(images
+    .filter((i) => i.lastModifiedUserId === OBR.player.id && wasReplaced(i, seen.get(i.id)))
+    .map((i) => [i.id, seen.get(i.id)]));
+  for (const i of images) seen.set(i.id, snapshot(i));
+  if (replaced.size) {
+    await OBR.scene.items.updateItems([...replaced.keys()], (drafts) => {
+      for (const item of drafts) reframe(item, replaced.get(item.id));
+    });
+  }
+
   const ids = items.filter((i) => i.type === "IMAGE" && needsApply(i)).map((i) => i.id);
   if (ids.length === 0) return;
 

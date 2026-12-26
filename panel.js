@@ -1,4 +1,4 @@
-import OBR, { SLOTS, applyState, clone, defaultData, getData, getLimit, saveData } from "./shared.js?v=5";
+import OBR, { SLOTS, applyState, clone, defaultData, getData, getLimit, saveData } from "./shared.js?v=6";
 
 const list = document.querySelector("#list");
 const form = document.querySelector("#form");

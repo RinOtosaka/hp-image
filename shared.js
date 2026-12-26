@@ -117,6 +117,40 @@ function applyFramed(item, target) {
   item.grid = { dpi: frame.dpi, offset: { x: LADO / 2, y: LADO / 2 } };
 }
 
+// ===== Replace Image =====
+// Guarda o que é preciso para perceber a troca e manter o tamanho
+export const snapshot = (item) => ({
+  url: item.image.url,
+  cells: item.image.width / item.grid.dpi,
+  token: TOKEN_KEY in item.metadata,
+});
+
+// Imagem trocada pelo usuário num token da extensão (não pela vida nem por "voltar à original")
+export function wasReplaced(item, before) {
+  if (!before || item.image.url === before.url || TOKEN_URL.test(item.image.url)) return false;
+  if (before.token && !(TOKEN_KEY in item.metadata)) return false;
+  const data = getData(item);
+  if (!data) return before.token;
+  return !data.sets.some((set) => Object.values(set.images).some((i) => i.image.url === item.image.url));
+}
+
+// Deixa a imagem nova redonda, com moldura, no tamanho que o token tinha
+export function reframe(item, before) {
+  if (TOKEN_URL.test(item.image.url)) return; // o Token Automático já fez
+  const { foco, ...old } = item.metadata[TOKEN_KEY] ?? { scale: clone(item.scale), layer: item.layer };
+  item.metadata[TOKEN_KEY] = { ...old, image: clone(item.image), grid: clone(item.grid) };
+  const frame = clone(item.metadata[FRAME_KEY] ?? defaultFrame());
+  const was = TOKEN_URL.exec(before.url);
+  if (was) {
+    frame.base = was[1];
+    frame.tail = was[3];
+    frame.gravity = /c_fill,g_([a-z]+)/.exec(was[2])?.[1] ?? frame.gravity;
+  }
+  frame.dpi = LADO / before.cells;
+  item.metadata[FRAME_KEY] = frame;
+  applyFramed(item, { image: item.image });
+}
+
 // Sem moldura: qualquer imagem do slot ocupa a mesma largura no mapa que a Normal
 function sameSize(target, normal) {
   if (target.image.url === normal.image.url) return clone(target.grid);
