@@ -58,7 +58,7 @@ function getState(item) {
     .sort((a, b) => getLimit(set, a) - getLimit(set, b))[0];
   const slot = match?.id ?? "normal";
   const target = set.images[slot];
-  return target ? { target, key: `${set.id}|${slot}|${target.image.url}` } : null;
+  return target ? { target, normal: set.images.normal, key: `3|${set.id}|${slot}|${target.image.url}` } : null;
 }
 
 export function needsApply(item) {
@@ -117,6 +117,14 @@ function applyFramed(item, target) {
   item.grid = { dpi: frame.dpi, offset: { x: LADO / 2, y: LADO / 2 } };
 }
 
+// Sem moldura: qualquer imagem do slot ocupa a mesma largura no mapa que a Normal
+function sameSize(target, normal) {
+  if (target.image.url === normal.image.url) return clone(target.grid);
+  const cells = normal.image.width / normal.grid.dpi;
+  const { width, height } = target.image;
+  return { dpi: width / cells, offset: { x: width / 2, y: height / 2 } };
+}
+
 // Troca a imagem só quando o estado muda. Depois disso, uma troca manual é mantida.
 // force reaplica mesmo sem mudança de estado.
 export function applyState(item, force = false) {
@@ -132,5 +140,5 @@ export function applyState(item, force = false) {
   item.metadata[APPLIED_KEY] = state.key;
   if (item.metadata[TOKEN_KEY]) return applyFramed(item, state.target);
   item.image = clone(state.target.image);
-  item.grid = clone(state.target.grid);
+  item.grid = sameSize(state.target, state.normal ?? state.target);
 }
