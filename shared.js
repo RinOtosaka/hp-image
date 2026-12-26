@@ -2,7 +2,6 @@ import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 export default OBR;
 
 const HP_KEY = "com.owl-trackers/trackers";
-const HP_NAMES = ["hp", "vida", "pv"];
 // Chave nova: cópias antigas da extensão não enxergam os tokens e param de trocar a imagem
 const MY_KEY = "com.exemplo.hp-image/v2";
 const OLD_KEY = "com.exemplo.hp-image/metadata";
@@ -20,9 +19,8 @@ export const getLimit = (data, slot) => data?.limits?.[slot.id] ?? slot.limit;
 function getPercent(item) {
   const list = item.metadata[HP_KEY];
   if (!Array.isArray(list)) return null;
-  const bars = list.filter((t) => t.variant === "value-max");
-  const bar =
-    bars.find((t) => HP_NAMES.includes(t.name?.trim().toLowerCase())) ?? bars[0];
+  // só a barra chamada HP
+  const bar = list.find((t) => t.variant === "value-max" && t.name?.trim().toLowerCase() === "hp");
   if (!bar || !(bar.max > 0)) return null;
   return Math.min(100, Math.max(0, (bar.value / bar.max) * 100));
 }
