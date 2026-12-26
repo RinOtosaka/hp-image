@@ -1,13 +1,8 @@
 {
-  "name": "Imagem por Vida",
-  "version": "2.3.0",
+  "name": "Token Automático",
+  "version": "1.5.0",
   "manifest_version": 1,
-  "background_url": "/hp-image/index.html",
-  "action": {
-    "title": "Imagem por Vida",
-    "icon": "/hp-image/icon.svg",
-    "popover": "/hp-image/panel.html",
-    "width": 300,
-    "height": 420
-  }
+  "description": "Transforma imagens em tokens circulares (D&D 5e 2014)",
+  "background_url": "/owlbear-token/background.html",
+  "action": { "title": "Token Automático", "icon": "/owlbear-token/token.svg", "popover": "/owlbear-token/index.html", "width": 300, "height": 300 }
 }
