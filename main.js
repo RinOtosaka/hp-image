@@ -1,9 +1,23 @@
-import OBR, { applyState, needsApply, reframe, snapshot, wasReplaced } from "./shared.js?v=8";
+import OBR, { applyState, needsApply, reframe, snapshot, wasReplaced } from "./shared.js?v=10";
 
 const seen = new Map(); // última imagem de cada token
 
+// Diagnóstico temporário: registra no console cada mudança de imagem ou tamanho
+const logged = new Map();
+function log(item) {
+  const { url, width, height } = item.image;
+  const line = JSON.stringify({
+    nome: item.name, img: url.slice(-25), width, height,
+    dpi: item.grid.dpi, offset: item.grid.offset, scale: item.scale,
+    moldura: "token-auto/original" in item.metadata,
+  });
+  if (logged.get(item.id) !== line) console.log("[hp-image]", line);
+  logged.set(item.id, line);
+}
+
 async function sync(items) {
   const images = items.filter((i) => i.type === "IMAGE");
+  images.forEach(log);
   // Replace Image: só quem trocou processa
   const replaced = new Map(images
     .filter((i) => i.lastModifiedUserId === OBR.player.id && wasReplaced(i, seen.get(i.id)))

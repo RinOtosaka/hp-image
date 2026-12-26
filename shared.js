@@ -122,6 +122,7 @@ function applyFramed(item, target) {
 export const snapshot = (item) => ({
   url: item.image.url,
   cells: item.image.width / item.grid.dpi,
+  scale: { ...item.scale },
   token: TOKEN_KEY in item.metadata,
 });
 
@@ -138,6 +139,7 @@ export function wasReplaced(item, before) {
 // Imagem do Replace Image no tamanho que o token tinha (com moldura só se já tinha)
 export function reframe(item, before) {
   if (TOKEN_URL.test(item.image.url)) return; // o Token Automático já fez
+  item.scale = clone(before.scale); // imagem, grid e escala definidos juntos
   if (!before.token) {
     const { width, height } = item.image;
     item.grid = { dpi: width / before.cells, offset: { x: width / 2, y: height / 2 } };
